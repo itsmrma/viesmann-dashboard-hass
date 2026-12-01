@@ -28,14 +28,47 @@ Preview captured from the dashboard in English with **synthetic data**. More scr
 
 ## Installation and configuration
 
-The app requires a **Home Assistant Supervisor** installation and supports **aarch64** and **amd64**. Home Assistant Container/Core installations are not supported by this package.
+You can run **Viessmann Dashboard** either as a **Home Assistant Supervisor Add-on** (with Ingress) or as a **standalone Docker container** alongside **Home Assistant Container** (without Supervisor). Both modes share the `ghcr.io/itsmrma/viesmann-dashboard-hass:latest` image (`aarch64` and `amd64`).
+
+### Option 1: Home Assistant Supervisor (Add-on + Ingress)
 
 1. Add `https://github.com/itsmrma/viesmann-dashboard-hass` as a custom repository in the Home Assistant app store.
 2. Install **Viessmann Dashboard**.
 3. Configure the 2701 controller URL, its current `PHPSESSID` value, and the polling interval (1–60 minutes; default: 2).
 4. Start the app and open the dashboard through Ingress. ViCare readings are discovered from enabled entities in Home Assistant's official ViCare integration.
 
-The poller reads `index_refresh.php` and `zone_refresh.php?ids=<zone-id>` using the configured session cookie. It does not log in or renew the session automatically; replace the cookie when it expires and restart the app after changing its options.
+### Option 2: Standalone Docker (Home Assistant Container)
+
+When running without Supervisor, configure Home Assistant access via `HA_URL` and a Home Assistant **Long-Lived Access Token** (`HA_TOKEN`). Direct HTTP access on port `8099` is enabled automatically in standalone mode (or explicitly with `ALLOW_DIRECT_ACCESS=true`), so you can open `http://<HOST>:8099` in a browser or embed it in a Home Assistant **Webpage (iframe)** card.
+
+Example `docker-compose.yml`:
+
+```yaml
+services:
+  viessmann-dashboard:
+    image: ghcr.io/itsmrma/viesmann-dashboard-hass:latest
+    container_name: viessmann-dashboard
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    environment:
+      # Home Assistant Container API (Long-Lived Access Token)
+      HA_URL: "http://host.docker.internal:8123"
+      HA_TOKEN: "your_long_lived_access_token"
+      # Viessmann 2701 controller
+      CONTROLLER_URL: "http://192.168.1.50"
+      SESSION_COOKIE: "your_phpsessid"
+      POLL_MINUTES: "2"
+      # Optional overrides
+      # PORT: "8099"
+      # ALLOW_DIRECT_ACCESS: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+Environment variables (`CONTROLLER_URL`, `SESSION_COOKIE`, `POLL_MINUTES`, `PORT`) also override `/data/options.json` if mounted.
+
+The poller reads `index_refresh.php` and `zone_refresh.php?ids=<zone-id>` using the configured session cookie. It does not log in or renew the session automatically; replace the cookie when it expires and restart the container/app after changing its options.
 
 See the [configuration and development guide](addon/viesmann_dashboard/DOCS.md) for details.
 

@@ -16,4 +16,6 @@ COPY viesmann_dashboard /app/viesmann_dashboard
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
 
+EXPOSE 8099
+
 CMD ["/run.sh"]

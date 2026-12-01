@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10
+
+- Added standalone Docker support for Home Assistant Container using `HA_URL` and `HA_TOKEN` (Long-Lived Access Token), while preserving full Home Assistant Supervisor and Ingress compatibility.
+- Automatically enabled direct HTTP access on port `8099` in standalone mode (or via `ALLOW_DIRECT_ACCESS=true`) so the dashboard can be opened directly or embedded in a Home Assistant Webpage/iframe card.
+- Added environment variable overrides (`CONTROLLER_URL`, `SESSION_COOKIE`, `POLL_MINUTES`, `PORT`) with optional `/data/options.json`.
+
 ## 0.1.9
 
 - Improved active-zone detection by reading alternative controller indicator elements, so zone status no longer shows as unavailable when the controller reports it differently.

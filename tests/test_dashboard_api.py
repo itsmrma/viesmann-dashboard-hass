@@ -155,6 +155,21 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 501)
         error.exception.close()
 
+    def test_direct_access_serves_root_without_base_or_frame_blocking_headers(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(DashboardState(poll_seconds=120)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        with urlopen(f"http://127.0.0.1:{server.server_port}/") as response:
+            self.assertIsNone(response.headers.get("X-Frame-Options"))
+            html = response.read().decode()
+
+        self.assertNotIn("<base ", html)
+        self.assertIn("fetch('api/status'", html)
+
 
 if __name__ == "__main__":
     unittest.main()

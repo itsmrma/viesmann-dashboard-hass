@@ -1,10 +1,11 @@
-"""Runtime entry point for the Supervisor add-on."""
+"""Runtime entry point for the Supervisor add-on and standalone container."""
 
 from __future__ import annotations
 
 import json
 import os
 import threading
+from collections.abc import Mapping
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -13,17 +14,77 @@ from .server import make_handler
 from .state import DashboardState
 
 
-def read_options(path: str = "/data/options.json") -> dict:
-    with open(path, encoding="utf-8") as options_file:
-        options = json.load(options_file)
-    minutes = int(options.get("poll_minutes", 2))
+def read_options(path: str = "/data/options.json", env: Mapping[str, str] | None = None) -> dict:
+    """Load configuration from options.json with environment variable overrides."""
+    env = os.environ if env is None else env
+    try:
+        with open(path, encoding="utf-8") as options_file:
+            options = json.load(options_file)
+    except FileNotFoundError:
+        options = {}
+
+    raw_minutes = env.get("POLL_MINUTES")
+    minutes = (
+        int(raw_minutes)
+        if raw_minutes is not None and raw_minutes.strip() != ""
+        else int(options.get("poll_minutes", 2))
+    )
     if not 1 <= minutes <= 60:
         raise ValueError("poll_minutes must be between 1 and 60")
+
+    raw_port = env.get("PORT")
+    port = (
+        int(raw_port)
+        if raw_port is not None and raw_port.strip() != ""
+        else int(options.get("port", 8099))
+    )
+    if not 1 <= port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+
+    controller_url = env.get("CONTROLLER_URL") or options.get("controller_url", "")
+    session_cookie = env.get("SESSION_COOKIE") or options.get("session_cookie", "")
     return {
-        "controller_url": str(options.get("controller_url", "")).rstrip("/"),
-        "session_cookie": str(options.get("session_cookie", "")),
+        "controller_url": str(controller_url).strip().rstrip("/"),
+        "session_cookie": str(session_cookie).strip(),
         "poll_seconds": minutes * 60,
+        "port": port,
     }
+
+
+def resolve_ha_config(env: Mapping[str, str] | None = None) -> tuple[str | None, str, str]:
+    """Resolve Home Assistant token, REST states URL, and WebSocket URL."""
+    env = os.environ if env is None else env
+    ha_url = (env.get("HA_URL") or "").strip().rstrip("/")
+    ha_token = (env.get("HA_TOKEN") or "").strip() or None
+    supervisor_token = (env.get("SUPERVISOR_TOKEN") or "").strip() or None
+
+    if ha_url:
+        if ha_url.startswith("https://"):
+            ws_base = "wss://" + ha_url[len("https://"):]
+        elif ha_url.startswith("http://"):
+            ws_base = "ws://" + ha_url[len("http://"):]
+        else:
+            ws_base = ha_url
+        return ha_token, f"{ha_url}/api/states", f"{ws_base}/api/websocket"
+
+    return (
+        supervisor_token,
+        "http://supervisor/core/api/states",
+        "ws://supervisor/core/websocket",
+    )
+
+
+def should_enforce_ingress_peer(env: Mapping[str, str] | None = None) -> bool:
+    """Return True when HTTP requests must originate from the Supervisor Ingress proxy."""
+    env = os.environ if env is None else env
+    raw = (env.get("ALLOW_DIRECT_ACCESS") or "").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return False
+    if raw in {"0", "false", "no", "off"}:
+        return True
+    has_supervisor = bool((env.get("SUPERVISOR_TOKEN") or "").strip())
+    has_ha_url = bool((env.get("HA_URL") or "").strip())
+    return has_supervisor and not has_ha_url
 
 
 def fetch_vicare_entities(
@@ -145,16 +206,17 @@ class ControllerPoller:
 
 
 def poll_forever(options: dict, state: DashboardState, stop: threading.Event,
-                 controller: ControllerPoller | None = None) -> None:
+                 controller: ControllerPoller | None = None,
+                 env: Mapping[str, str] | None = None) -> None:
     controller = controller or ControllerPoller(options, state)
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token, api_url, websocket_url = resolve_ha_config(env)
     while not stop.is_set():
         try:
             controller.refresh()
         except RuntimeError:
             pass
         try:
-            entities = fetch_vicare_entities(token)
+            entities = fetch_vicare_entities(token, api_url=api_url, websocket_url=websocket_url)
             if not entities:
                 raise RuntimeError("No enabled ViCare reading entities were found in Home Assistant")
             state.update_vicare(entities)
@@ -170,9 +232,10 @@ def main() -> None:
     state = DashboardState(options["poll_seconds"])
     stop = threading.Event()
     controller = ControllerPoller(options, state)
+    enforce_ingress_peer = should_enforce_ingress_peer()
     threading.Thread(target=poll_forever, args=(options, state, stop, controller), daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", 8099), make_handler(
-        state, enforce_ingress_peer=True, refresh_2701=controller.refresh))
+    server = ThreadingHTTPServer(("0.0.0.0", options["port"]), make_handler(
+        state, enforce_ingress_peer=enforce_ingress_peer, refresh_2701=controller.refresh))
     try:
         server.serve_forever()
     finally:
