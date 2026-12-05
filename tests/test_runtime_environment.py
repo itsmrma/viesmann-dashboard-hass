@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from addon.viesmann_dashboard.viesmann_dashboard.app import (
+    ha_token_error,
     read_options,
     resolve_ha_config,
     should_enforce_ingress_peer,
@@ -43,6 +44,25 @@ class RuntimeEnvironmentTests(unittest.TestCase):
             }),
             ("llat-tok", "https://ha.example.com/api/states", "wss://ha.example.com/api/websocket"),
         )
+
+    def test_ha_token_error_is_none_when_a_token_is_available(self):
+        self.assertIsNone(ha_token_error({"HA_URL": "http://h:8123", "HA_TOKEN": "llat-tok"}))
+        self.assertIsNone(ha_token_error({"SUPERVISOR_TOKEN": "sup-tok"}))
+
+    def test_ha_token_error_names_the_missing_standalone_variable(self):
+        missing_token = ha_token_error({"HA_URL": "http://h:8123"})
+        self.assertIn("HA_TOKEN", missing_token)
+        self.assertNotIn("Supervisor add-on", missing_token)
+
+        no_credentials = ha_token_error({})
+        self.assertIn("HA_URL", no_credentials)
+        self.assertIn("HA_TOKEN", no_credentials)
+
+        # Whitespace-only values count as missing, matching resolve_ha_config.
+        self.assertIn("HA_TOKEN", ha_token_error({
+            "HA_URL": "http://h:8123",
+            "HA_TOKEN": "   ",
+        }))
 
     def test_should_enforce_ingress_peer_auto_detects_and_respects_override(self):
         self.assertTrue(should_enforce_ingress_peer({"SUPERVISOR_TOKEN": "sup-tok"}))

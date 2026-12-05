@@ -41,7 +41,11 @@ You can run **Viessmann Dashboard** either as a **Home Assistant Supervisor Add-
 
 When running without Supervisor, configure Home Assistant access via `HA_URL` and a Home Assistant **Long-Lived Access Token** (`HA_TOKEN`). Direct HTTP access on port `8099` is enabled automatically in standalone mode (or explicitly with `ALLOW_DIRECT_ACCESS=true`), so you can open `http://<HOST>:8099` in a browser or embed it in a Home Assistant **Webpage (iframe)** card.
 
-Example `docker-compose.yml`:
+A ready-to-use `docker-compose.yml` and `.env.example` are provided at the repository root. Copy `.env.example` to `.env`, fill in the values, and run `docker compose up -d`. The compose file fails fast with a clear message when `HA_TOKEN`, `CONTROLLER_URL`, or `SESSION_COOKIE` is missing.
+
+**Troubleshooting "Home Assistant API token is unavailable" in standalone mode:** the dashboard reads exactly `HA_URL` and `HA_TOKEN` from its own container environment (plus `SUPERVISOR_TOKEN`, which only exists in add-on mode). Other variables — for example `HAMH_*` ones from unrelated stacks — are ignored. Verify the values reached the container with `docker exec viessmann-dashboard env` (both `HA_URL` and a non-empty `HA_TOKEN` must be listed). With Portainer, fill in the values in the stack's **Environment variables** section (empty fields mean unset); deployments via **Repository** require a `stack.env` file committed to the Git repository, and web-editor/upload deployments never read a `.env` file from the host. The dashboard image must be at least **0.1.10**, the first release with standalone Docker support.
+
+Example `docker-compose.yml` (equivalent to the one in this repository):
 
 ```yaml
 services:
@@ -74,7 +78,7 @@ See the [configuration and development guide](addon/viesmann_dashboard/DOCS.md) 
 
 ## Latest progress
 
-The current app version is **0.1.8**. This release corrects active-zone detection and adds manual 2701 refresh and charts. Recent releases added the room and system views, customizable palettes, mobile layout improvements, the internal color dialog, room back navigation, and thermometer branding. The app and sidebar now share the **Viessmann Dashboard** name, and release notes are available in English in Home Assistant.
+The current app version is **0.1.11**. This release adds clearer standalone Docker diagnostics and a ready-to-use compose file. Earlier releases added standalone Docker support for Home Assistant Container, room and system views, customizable palettes, mobile layout improvements, the internal color dialog, room back navigation, manual 2701 refresh, charts, and thermometer branding. The app and sidebar now share the **Viessmann Dashboard** name, and release notes are available in English in Home Assistant.
 
 Read the [changelog](addon/viesmann_dashboard/CHANGELOG.md) for the full release history. Automated checks cover backend behavior, browser regressions, and release metadata. Verification details and screenshots are recorded for [issue #22](docs/issue-22/README.md) and [issue #24](docs/issue-24/README.md); checks on the installed app and physical PC/Mac/iOS devices remain in the consolidated [final release validation](addon/viesmann_dashboard/DOCS.md#final-release-validation).
 
