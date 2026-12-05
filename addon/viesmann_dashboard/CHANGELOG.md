@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+- Replaced the generic "Home Assistant API token is unavailable" message in standalone Docker mode with actionable errors that name the missing variable (`HA_TOKEN` or `HA_URL`), so container configuration problems are easier to diagnose.
+- Added a ready-to-use `docker-compose.yml` and `.env.example` for Home Assistant Container deployments, including a `host.docker.internal` mapping and fail-fast guards for missing required variables.
+- Documented standalone Docker troubleshooting (exact environment variable names, Portainer stack variables) and corrected the outdated note that Home Assistant Container was unsupported.
+
 ## 0.1.10
 
 - Added standalone Docker support for Home Assistant Container using `HA_URL` and `HA_TOKEN` (Long-Lived Access Token), while preserving full Home Assistant Supervisor and Ingress compatibility.

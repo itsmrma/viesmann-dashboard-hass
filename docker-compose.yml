@@ -1,0 +1,27 @@
+# Standalone Docker deployment for Home Assistant Container (no Supervisor).
+#
+# Copy .env.example to .env, fill in the values, then run:
+#   docker compose up -d
+#
+# The dashboard reads exactly HA_URL and HA_TOKEN (plus the 2701 controller
+# variables). Other variables, such as HAMH_* from unrelated stacks, are ignored.
+services:
+  viessmann-dashboard:
+    image: ghcr.io/itsmrma/viesmann-dashboard-hass:latest
+    container_name: viessmann-dashboard
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    environment:
+      # Home Assistant Container API (Long-Lived Access Token).
+      # The :? guards below fail fast with a clear message when a value is missing,
+      # instead of starting a container that reports "token unavailable".
+      HA_URL: "${HA_URL:-http://host.docker.internal:8123}"
+      HA_TOKEN: "${HA_TOKEN:?HA_TOKEN is required: set it in .env or in your orchestrator environment}"
+      # Viessmann 2701 controller (read-only PHP/XML interface)
+      CONTROLLER_URL: "${CONTROLLER_URL:?CONTROLLER_URL is required: set it in .env}"
+      SESSION_COOKIE: "${SESSION_COOKIE:?SESSION_COOKIE is required: set it in .env}"
+      POLL_MINUTES: "${POLL_MINUTES:-2}"
+    extra_hosts:
+      # Lets the container reach Home Assistant on the same Docker host.
+      - "host.docker.internal:host-gateway"

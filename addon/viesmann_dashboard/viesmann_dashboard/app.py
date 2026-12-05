@@ -74,6 +74,26 @@ def resolve_ha_config(env: Mapping[str, str] | None = None) -> tuple[str | None,
     )
 
 
+def ha_token_error(env: Mapping[str, str] | None = None) -> str | None:
+    """Return a user-visible error when no Home Assistant token is configured."""
+    env = os.environ if env is None else env
+    ha_url = (env.get("HA_URL") or "").strip()
+    ha_token = (env.get("HA_TOKEN") or "").strip()
+    supervisor_token = (env.get("SUPERVISOR_TOKEN") or "").strip()
+    if ha_token or supervisor_token:
+        return None
+    if ha_url:
+        return (
+            "HA_TOKEN is not set: provide a Home Assistant Long-Lived Access Token "
+            "(Home Assistant > Profile > Security > Long-lived access tokens) "
+            "alongside HA_URL in standalone Docker mode"
+        )
+    return (
+        "No Home Assistant credentials found: set HA_URL and HA_TOKEN for standalone "
+        "Docker, or run the app as a Home Assistant Supervisor add-on"
+    )
+
+
 def should_enforce_ingress_peer(env: Mapping[str, str] | None = None) -> bool:
     """Return True when HTTP requests must originate from the Supervisor Ingress proxy."""
     env = os.environ if env is None else env
@@ -216,6 +236,9 @@ def poll_forever(options: dict, state: DashboardState, stop: threading.Event,
         except RuntimeError:
             pass
         try:
+            token_error = ha_token_error(env)
+            if token_error:
+                raise RuntimeError(token_error)
             entities = fetch_vicare_entities(token, api_url=api_url, websocket_url=websocket_url)
             if not entities:
                 raise RuntimeError("No enabled ViCare reading entities were found in Home Assistant")

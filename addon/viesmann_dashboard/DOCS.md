@@ -58,7 +58,7 @@ npm run test:ui
 
 The browser checks serve the production HTML with synthetic read-only API data. They cover room ordering, equal control geometry and typography, mobile overflow, source metadata, missing readings, themes, localization, and synthesized Chromium touch input. Add `-- --screenshots=after` to regenerate the review screenshots. See [issue #22 evidence](../../docs/issue-22/README.md) for before/after captures and verification details.
 
-The app uses a prebuilt multi-architecture GHCR image, published by GitHub Actions after changes reach `main`. The image version follows `version` in `config.yaml`. Home Assistant Supervisor apps require a Supervisor installation; Home Assistant Container/Core is not supported by this package.
+The app uses a prebuilt multi-architecture GHCR image, published by GitHub Actions after changes reach `main`. The image version follows `version` in `config.yaml`. Home Assistant Supervisor apps require a Supervisor installation. Home Assistant Container/Core has been supported since 0.1.10 through the `HA_URL` and `HA_TOKEN` environment variables; see the [repository README](../../README.md#option-2-standalone-docker-home-assistant-container) for the standalone setup and troubleshooting.
 
 ## Release notes and Home Assistant branding
 
