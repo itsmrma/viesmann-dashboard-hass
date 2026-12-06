@@ -45,6 +45,14 @@ A ready-to-use `docker-compose.yml` and `.env.example` are provided at the repos
 
 **Troubleshooting "Home Assistant API token is unavailable" in standalone mode:** the dashboard reads exactly `HA_URL` and `HA_TOKEN` from its own container environment (plus `SUPERVISOR_TOKEN`, which only exists in add-on mode). Other variables — for example `HAMH_*` ones from unrelated stacks — are ignored. Verify the values reached the container with `docker exec viessmann-dashboard env` (both `HA_URL` and a non-empty `HA_TOKEN` must be listed). With Portainer, fill in the values in the stack's **Environment variables** section (empty fields mean unset); deployments via **Repository** require a `stack.env` file committed to the Git repository, and web-editor/upload deployments never read a `.env` file from the host. The dashboard image must be at least **0.1.10**, the first release with standalone Docker support.
 
+**Troubleshooting `[Errno 111] Connection refused` in standalone mode:** the dashboard container resolved `HA_URL` but nothing accepted the connection, which almost always means the address is wrong from *inside* the container:
+
+- `HA_URL` must **not** use `localhost` or `127.0.0.1`: inside the container those point at the dashboard itself, not Home Assistant. Use `http://host.docker.internal:8123` (with the `host.docker.internal:host-gateway` mapping from `docker-compose.yml`) or the host's LAN IP, e.g. `http://192.168.1.10:8123`.
+- If you deploy without the repository compose file (for example a Portainer stack edited by hand), the `extra_hosts` mapping may be missing; add `host.docker.internal:host-gateway` under `extra_hosts` or switch to the host LAN IP.
+- Confirm Home Assistant actually listens on that port (`8123` by default) and that a firewall on the Docker host does not reject traffic from the Docker bridge network.
+
+Since version **0.1.12** the dashboard names the exact address it tried and adds these hints to the source status, and logs a startup warning when `HA_URL` uses a localhost-style host.
+
 Example `docker-compose.yml` (equivalent to the one in this repository):
 
 ```yaml
@@ -78,7 +86,7 @@ See the [configuration and development guide](addon/viesmann_dashboard/DOCS.md) 
 
 ## Latest progress
 
-The current app version is **0.1.11**. This release adds clearer standalone Docker diagnostics and a ready-to-use compose file. Earlier releases added standalone Docker support for Home Assistant Container, room and system views, customizable palettes, mobile layout improvements, the internal color dialog, room back navigation, manual 2701 refresh, charts, and thermometer branding. The app and sidebar now share the **Viessmann Dashboard** name, and release notes are available in English in Home Assistant.
+The current app version is **0.1.12**. This release turns standalone Docker connection errors such as `[Errno 111] Connection refused` into actionable diagnostics that name the failing address and warn about the `localhost` trap. The 0.1.11 release added clearer standalone Docker token diagnostics and a ready-to-use compose file. Earlier releases added standalone Docker support for Home Assistant Container, room and system views, customizable palettes, mobile layout improvements, the internal color dialog, room back navigation, manual 2701 refresh, charts, and thermometer branding. The app and sidebar now share the **Viessmann Dashboard** name, and release notes are available in English in Home Assistant.
 
 Read the [changelog](addon/viesmann_dashboard/CHANGELOG.md) for the full release history. Automated checks cover backend behavior, browser regressions, and release metadata. Verification details and screenshots are recorded for [issue #22](docs/issue-22/README.md) and [issue #24](docs/issue-24/README.md); checks on the installed app and physical PC/Mac/iOS devices remain in the consolidated [final release validation](addon/viesmann_dashboard/DOCS.md#final-release-validation).
 

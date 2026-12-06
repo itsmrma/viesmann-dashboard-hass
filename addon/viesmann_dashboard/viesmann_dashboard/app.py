@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from collections.abc import Mapping
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from .client_2701 import ControllerClient
@@ -107,6 +109,58 @@ def should_enforce_ingress_peer(env: Mapping[str, str] | None = None) -> bool:
     return has_supervisor and not has_ha_url
 
 
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def _url_host(url: str) -> str:
+    try:
+        return urlparse(url).hostname or ""
+    except ValueError:
+        return ""
+
+
+def ha_connection_error(target: str, error: BaseException) -> RuntimeError:
+    """Turn a network-level Home Assistant failure into an actionable message.
+
+    Standalone Docker users see this in the dashboard source status; the raw
+    ``[Errno 111] Connection refused`` text does not name the attempted address
+    or the deployment trap that usually causes it.
+    """
+    detail = " ".join(str(error).split()) or type(error).__name__
+    message = f"Could not reach Home Assistant at {target}: {detail}."
+    if _url_host(target) in _LOCAL_HOSTS:
+        message += (
+            " HA_URL points at localhost, which inside the dashboard container is the dashboard itself, "
+            "not Home Assistant. Point HA_URL at the Docker host instead, for example "
+            "http://host.docker.internal:8123 (requires the host.docker.internal:host-gateway mapping "
+            "from docker-compose.yml) or the host LAN IP address."
+        )
+    else:
+        message += (
+            " Check that this address is reachable from inside the dashboard container: use the Docker "
+            "host address (host.docker.internal with the host-gateway mapping, or the host LAN IP), "
+            "confirm the Home Assistant port, and make sure no firewall rejects the connection."
+        )
+    return RuntimeError(message)
+
+
+def standalone_ha_url_warning(env: Mapping[str, str] | None = None) -> str | None:
+    """Warn about an HA_URL that can never work from inside the container.
+
+    Only ``localhost``-style hosts are flagged; they are reported at startup so
+    ``docker logs`` explains the failure before the first poll completes.
+    """
+    env = os.environ if env is None else env
+    ha_url = (env.get("HA_URL") or "").strip()
+    if not ha_url or _url_host(ha_url) not in _LOCAL_HOSTS:
+        return None
+    return (
+        "HA_URL points at localhost, which inside the dashboard container is the dashboard itself, "
+        "not Home Assistant; use http://host.docker.internal:8123 (with the host-gateway mapping) "
+        "or the host LAN IP instead"
+    )
+
+
 def fetch_vicare_entities(
     token: str | None,
     api_url: str = "http://supervisor/core/api/states",
@@ -120,7 +174,10 @@ def fetch_vicare_entities(
 
         websocket_connector = create_connection
 
-    connection = websocket_connector(websocket_url, timeout=10)
+    try:
+        connection = websocket_connector(websocket_url, timeout=10)
+    except Exception as error:
+        raise ha_connection_error(websocket_url, error) from None
     try:
         greeting = json.loads(connection.recv())
         if greeting.get("type") != "auth_required":
@@ -179,6 +236,8 @@ def fetch_vicare_entities(
         if error.code in {401, 403}:
             raise RuntimeError("Home Assistant API authentication failed") from None
         raise RuntimeError(f"Home Assistant API returned HTTP {error.code}") from None
+    except (OSError, URLError) as error:
+        raise ha_connection_error(api_url, error) from None
     return [
         {
             "entity_id": entity["entity_id"],
@@ -256,6 +315,10 @@ def main() -> None:
     stop = threading.Event()
     controller = ControllerPoller(options, state)
     enforce_ingress_peer = should_enforce_ingress_peer()
+    ha_url_warning = standalone_ha_url_warning()
+    if ha_url_warning:
+        # Surface misconfigured standalone Docker setups in `docker logs` too.
+        print(f"WARNING: {ha_url_warning}", file=sys.stderr)
     threading.Thread(target=poll_forever, args=(options, state, stop, controller), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", options["port"]), make_handler(
         state, enforce_ingress_peer=enforce_ingress_peer, refresh_2701=controller.refresh))
