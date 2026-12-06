@@ -8,6 +8,7 @@ from addon.viesmann_dashboard.viesmann_dashboard.app import (
     read_options,
     resolve_ha_config,
     should_enforce_ingress_peer,
+    standalone_ha_url_warning,
 )
 
 
@@ -76,6 +77,22 @@ class RuntimeEnvironmentTests(unittest.TestCase):
             "ALLOW_DIRECT_ACCESS": "true",
         }))
         self.assertTrue(should_enforce_ingress_peer({"ALLOW_DIRECT_ACCESS": "false"}))
+
+    def test_standalone_ha_url_warning_flags_localhost_hosts_only(self):
+        self.assertIsNone(standalone_ha_url_warning({}))
+        self.assertIsNone(standalone_ha_url_warning({
+            "HA_URL": "http://host.docker.internal:8123",
+        }))
+        self.assertIsNone(standalone_ha_url_warning({
+            "HA_URL": "http://192.0.2.10:8123",
+        }))
+
+        for host in ("localhost", "127.0.0.1", "[::1]"):
+            with self.subTest(host=host):
+                warning = standalone_ha_url_warning({"HA_URL": f"http://{host}:8123"})
+                self.assertIsNotNone(warning)
+                self.assertIn("localhost", warning)
+                self.assertIn("host.docker.internal", warning)
 
     def test_read_options_supports_missing_file_and_env_overrides(self):
         defaults = read_options("/nonexistent/options.json", env={})

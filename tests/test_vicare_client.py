@@ -92,5 +92,53 @@ class VicareClientTests(unittest.TestCase):
         self.assertEqual(result[1]["attributes"], {"friendly_name": "Heating", "current_temperature": 20.5})
 
 
+def _refusing_connector(*_args, **_kwargs):
+    raise ConnectionRefusedError(111, "Connection refused")
+
+
+class VicareConnectionErrorTests(unittest.TestCase):
+    """Connection-level failures must name the target and the usual Docker traps."""
+
+    def test_websocket_refusal_names_the_target_and_warns_about_localhost(self):
+        with self.assertRaises(RuntimeError) as context:
+            fetch_vicare_entities(
+                "token",
+                api_url="http://127.0.0.1:9/api/states",
+                websocket_url="ws://localhost:8123/api/websocket",
+                websocket_connector=_refusing_connector,
+            )
+        message = str(context.exception)
+        self.assertIn("ws://localhost:8123/api/websocket", message)
+        self.assertIn("[Errno 111] Connection refused", message)
+        self.assertIn("localhost", message)
+        self.assertIn("host.docker.internal", message)
+
+    def test_websocket_refusal_on_lan_address_suggests_reachability_checks(self):
+        with self.assertRaises(RuntimeError) as context:
+            fetch_vicare_entities(
+                "token",
+                api_url="http://127.0.0.1:9/api/states",
+                websocket_url="ws://192.0.2.10:8123/api/websocket",
+                websocket_connector=_refusing_connector,
+            )
+        message = str(context.exception)
+        self.assertIn("ws://192.0.2.10:8123/api/websocket", message)
+        self.assertIn("reachable from inside the dashboard container", message)
+        self.assertNotIn("HA_URL points at localhost", message)
+
+    def test_rest_refusal_names_the_states_url(self):
+        websocket = FakeWebSocket()
+        with self.assertRaises(RuntimeError) as context:
+            fetch_vicare_entities(
+                "token",
+                api_url="http://127.0.0.1:9/api/states",
+                websocket_url="ws://127.0.0.1:8123/api/websocket",
+                websocket_connector=lambda url, timeout: websocket,
+            )
+        message = str(context.exception)
+        self.assertIn("http://127.0.0.1:9/api/states", message)
+        self.assertIn("Could not reach Home Assistant", message)
+
+
 if __name__ == "__main__":
     unittest.main()

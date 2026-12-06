@@ -16,6 +16,8 @@ services:
       # Home Assistant Container API (Long-Lived Access Token).
       # The :? guards below fail fast with a clear message when a value is missing,
       # instead of starting a container that reports "token unavailable".
+      # Do not use localhost here: inside the container it points at the dashboard
+      # itself and Home Assistant stays unreachable ("Connection refused").
       HA_URL: "${HA_URL:-http://host.docker.internal:8123}"
       HA_TOKEN: "${HA_TOKEN:?HA_TOKEN is required: set it in .env or in your orchestrator environment}"
       # Viessmann 2701 controller (read-only PHP/XML interface)

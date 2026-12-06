@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.12
+
+- Replaced raw network errors such as `[Errno 111] Connection refused` in standalone Docker mode with actionable messages: the failing Home Assistant address is named, and a targeted hint is added when `HA_URL` points at `localhost` (inside the container that is the dashboard itself, not Home Assistant).
+- Added a startup warning in `docker logs` when `HA_URL` uses a localhost-style host that can never reach Home Assistant from inside the container.
+- Documented the "Connection refused" troubleshooting path (host.docker.internal mapping, host LAN IP, port and firewall checks) in the README and `.env.example`.
+
 ## 0.1.11
 
 - Replaced the generic "Home Assistant API token is unavailable" message in standalone Docker mode with actionable errors that name the missing variable (`HA_TOKEN` or `HA_URL`), so container configuration problems are easier to diagnose.
